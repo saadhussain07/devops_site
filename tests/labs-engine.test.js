@@ -162,3 +162,39 @@ test('tab completion suggests commands, files and pod names', () => {
   const l = LabEngine.createSession('linux-basics');
   assert.deepEqual(l.completions('cat app/lo'), ['app/logs/']);
 });
+
+test('sandbox: free terminal has no tasks and a stocked machine', () => {
+  const s = LabEngine.createSession('sandbox');
+  assert.deepEqual(s.progress(), []);
+  assert.equal(s.complete(), false);
+  assert.match(s.run('ls').output, /README\.txt/);
+  assert.match(s.run('kubectl get deploy').output, /web\s+2\/2[\s\S]*api\s+2\/2/);
+  assert.match(s.run('docker images').output, /nginx\s+alpine/);
+  assert.ok(LabEngine.SANDBOX.tryThis.length >= 5);
+  assert.ok(!LabEngine.LABS.some(l => l.id === 'sandbox'), 'sandbox is not listed as a lab');
+});
+
+test('sandbox: every suggested command works', () => {
+  const s = LabEngine.createSession('sandbox');
+  for (const cmd of LabEngine.SANDBOX.tryThis) {
+    const r = s.run(cmd);
+    assert.equal(r.error, false, `${cmd} -> ${r.output}`);
+  }
+});
+
+test('sandbox: replaying history restores the same state', () => {
+  const cmds = ['mkdir notes', 'echo hello > notes/a.txt', 'kubectl scale deploy/web --replicas=4', 'docker run -d --name cache redis'];
+  const a = LabEngine.createSession('sandbox'); cmds.forEach(c => a.run(c));
+  const b = LabEngine.createSession('sandbox'); cmds.forEach(c => b.run(c));
+  assert.equal(b.run('cat notes/a.txt').output, 'hello');
+  assert.equal(a.run('kubectl get pods').output, b.run('kubectl get pods').output);
+  assert.equal(a.run('docker ps').output, b.run('docker ps').output);
+});
+
+test('docker build images stay inside their own session', () => {
+  const a = LabEngine.createSession('sandbox');
+  a.run('cd docker'); a.run('docker build -t mysite:1.0 .');
+  assert.equal(a.run('docker run -d --name site mysite:1.0').error, false);
+  const b = LabEngine.createSession('sandbox');
+  assert.equal(b.run('docker run -d --name site mysite:1.0').error, true);
+});

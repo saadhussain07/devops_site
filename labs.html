@@ -14,7 +14,7 @@
     /* ── Terminal Labs page ──────────────────────────────── */
     .lab-picker {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
       gap: 0.85rem;
       margin-bottom: 2rem;
     }
@@ -41,6 +41,21 @@
       color: var(--accent-green); border: 1px solid var(--accent-green);
       border-radius: 3px; padding: 0.05rem 0.35rem;
     }
+
+    .lab-panel [hidden] { display: none !important; }   /* hidden must win over display:flex */
+    .lab-pick.free { border-style: dashed; }
+    .lab-pick.free .lab-pick-title { color: var(--accent-green); }
+    .try-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; margin-bottom: 0.5rem; }
+    .try-cmd {
+      width: 100%; text-align: left;
+      background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 0.45rem 0.6rem;
+      font-family: var(--font-mono); font-size: 0.74rem; color: var(--text-primary);
+      cursor: pointer; word-break: break-word;
+      transition: border-color var(--transition);
+    }
+    .try-cmd:hover { border-color: var(--accent-green); }
+    .try-label { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.5rem; }
 
     .lab-workspace {
       display: grid;
@@ -206,7 +221,7 @@
   <div class="container">
     <span class="tag">// hands-on, in your browser</span>
     <h1>Terminal <span class="text-green">Labs</span></h1>
-    <p>Practise real Linux, Git, Docker and Kubernetes commands in a simulated terminal. Each lab gives you a goal, checks your work as you type, and offers hints when you're stuck. Nothing to install.</p>
+    <p>Practise real Linux, Git, Docker and Kubernetes commands in a simulated terminal. Follow a guided lab that checks your work as you type, or open the Free Terminal and experiment. Nothing to install.</p>
   </div>
 </header>
 
@@ -220,11 +235,15 @@
         <h2 id="lab-title"></h2>
         <div class="lab-badges" id="lab-badges"></div>
         <p class="lab-intro" id="lab-intro"></p>
-        <div class="lab-progress">
+        <div class="lab-progress" id="lab-progress">
           <span id="lab-count">0 / 0</span>
           <div class="lab-progress-bar"><div class="lab-progress-fill" id="lab-fill"></div></div>
         </div>
         <ol class="lab-tasks" id="lab-tasks"></ol>
+        <div id="free-panel" hidden>
+          <div class="try-label">Try these (click to paste)</div>
+          <ul class="try-list" id="try-list"></ul>
+        </div>
         <div id="lab-complete"></div>
         <div class="lab-actions">
           <button type="button" class="btn btn-ghost" id="lab-reset">↺ Reset lab</button>
@@ -309,6 +328,8 @@
 'use strict';
 
 const DONE_KEY = 'dh-labs-done';
+const FREE_KEY = 'dh-free-terminal';   // commands typed in the Free Terminal, replayed on load
+const FREE_ID = LabEngine.SANDBOX.id;
 const $ = id => document.getElementById(id);
 const out = $('term-out'), input = $('term-input'), body = $('term-body');
 let session = null, cmdHistory = [], histPos = 0;
@@ -329,9 +350,18 @@ function print(text, cls) {
 }
 function scrollDown() { body.scrollTop = body.scrollHeight; }
 
+function loadFree() { try { return JSON.parse(localStorage.getItem(FREE_KEY)) || []; } catch { return []; } }
+function saveFree(list) { try { localStorage.setItem(FREE_KEY, JSON.stringify(list.slice(-300))); } catch { /* storage unavailable */ } }
+
 function renderPicker(activeId) {
   const done = loadDone();
-  $('lab-picker').innerHTML = LabEngine.LABS.map((l, i) => `
+  const free = LabEngine.SANDBOX;
+  $('lab-picker').innerHTML = `
+    <button type="button" class="lab-pick free${activeId === free.id ? ' active' : ''}" role="tab" aria-selected="${activeId === free.id}" data-lab="${free.id}">
+      <span class="lab-pick-icon">${free.icon}</span>
+      <span class="lab-pick-title">${esc(free.title)}</span>
+      <span class="lab-pick-meta">No tasks · practise anything</span>
+    </button>` + LabEngine.LABS.map((l, i) => `
     <button type="button" class="lab-pick${l.id === activeId ? ' active' : ''}" role="tab" aria-selected="${l.id === activeId}" data-lab="${l.id}">
       ${done.includes(l.id) ? '<span class="lab-pick-done">✓ done</span>' : ''}
       <span class="lab-pick-icon">${l.icon}</span>
@@ -369,24 +399,52 @@ function renderTasks(justDone = []) {
   }));
 }
 
-function startLab(id) {
+function startLab(id, { fresh = false } = {}) {
   session = LabEngine.createSession(id);
   const lab = session.lab;
+  const isFree = id === FREE_ID;
   cmdHistory = []; histPos = 0;
   $('lab-title').textContent = lab.title;
-  $('lab-badges').innerHTML = `<span class="lab-badge">${lab.level}</span><span class="lab-badge">~${lab.minutes} min</span>`;
+  $('lab-badges').innerHTML = isFree
+    ? '<span class="lab-badge">Free practice</span><span class="lab-badge">Saved in this browser</span>'
+    : `<span class="lab-badge">${lab.level}</span><span class="lab-badge">~${lab.minutes} min</span>`;
   $('lab-intro').textContent = lab.intro;
   $('lab-complete').innerHTML = '';
+  $('lab-progress').hidden = isFree;
+  $('lab-tasks').hidden = isFree;
+  $('free-panel').hidden = !isFree;
+  $('lab-reset').textContent = isFree ? '↺ Fresh machine' : '↺ Reset lab';
   $('term-title').textContent = `student@devopshub — ${lab.title}`;
   out.innerHTML = '';
   print(`Welcome to <span class="term-ok">${esc(lab.title)}</span>`);
-  print('Work through the tasks on the left. Type <span class="term-info">help</span> for commands, use Tab to complete names and ↑/↓ for history.', 'term-muted');
+  if (isFree) {
+    if (fresh) saveFree([]);
+    // replay the saved session silently; the simulator is deterministic, so this rebuilds the same machine
+    const saved = loadFree();
+    for (const cmd of saved) session.run(cmd);
+    cmdHistory = saved.slice();
+    print('A practice machine with files, a Git-ready folder, Docker images and a small Kubernetes cluster. Start with <span class="term-info">cat README.txt</span>, or type <span class="term-info">help</span>.', 'term-muted');
+    if (saved.length) print(`Restored your previous session (${saved.length} command${saved.length === 1 ? '' : 's'}). Use "Fresh machine" to start over.`, 'term-info');
+    renderTryList();
+  } else {
+    print('Work through the tasks on the left. Type <span class="term-info">help</span> for commands, use Tab to complete names and ↑/↓ for history.', 'term-muted');
+    renderTasks();
+  }
+  histPos = cmdHistory.length;
   print('');
   updatePrompt();
-  renderTasks();
   renderPicker(id);
   input.value = '';
   input.focus({ preventScroll: true });
+}
+
+function renderTryList() {
+  $('try-list').innerHTML = LabEngine.SANDBOX.tryThis
+    .map(c => `<li><button type="button" class="try-cmd">${esc(c)}</button></li>`).join('');
+  $('try-list').querySelectorAll('.try-cmd').forEach(b => b.addEventListener('click', () => {
+    input.value = b.textContent;
+    input.focus();
+  }));
 }
 
 function updatePrompt() { $('term-prompt').textContent = session.prompt(); }
@@ -397,6 +455,7 @@ function runLine(line) {
   if (line.trim()) cmdHistory.push(line);
   histPos = cmdHistory.length;
   const res = session.run(line);
+  if (session.lab.id === FREE_ID && line.trim()) saveFree(cmdHistory);
   if (res.clear) out.innerHTML = '';
   if (res.output) print(esc(res.output), (res.error ? 'term-err ' : '') + 'term-cmdout');
   updatePrompt();
@@ -460,13 +519,14 @@ input.addEventListener('keydown', e => {
 });
 
 body.addEventListener('mouseup', () => { if (!window.getSelection().toString()) input.focus({ preventScroll: true }); });
-$('lab-reset').addEventListener('click', () => startLab(session.lab.id));
+$('lab-reset').addEventListener('click', () => startLab(session.lab.id, { fresh: true }));
 
+const isKnown = id => id === FREE_ID || LabEngine.LABS.some(l => l.id === id);
 const fromHash = location.hash.slice(1);
-startLab(LabEngine.LABS.some(l => l.id === fromHash) ? fromHash : LabEngine.LABS[0].id);
+startLab(isKnown(fromHash) ? fromHash : LabEngine.LABS[0].id);
 window.addEventListener('hashchange', () => {
   const id = location.hash.slice(1);
-  if (LabEngine.LABS.some(l => l.id === id) && id !== session.lab.id) startLab(id);
+  if (isKnown(id) && id !== session.lab.id) startLab(id);
 });
 </script>
 </body>

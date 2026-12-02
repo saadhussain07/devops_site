@@ -162,7 +162,7 @@
       cwd: setup.cwd || HOME,
       history: [],
       seq: 0,
-      docker: { images: (setup.dockerImages || []).slice(), containers: [] },
+      docker: { images: (setup.dockerImages || []).slice(), containers: [], custom: {} },
       k8s: { deployments: {}, pods: [], services: setup.services || {}, events: [] },
       git: {},   // repoPath -> { branch, branches: {name: commitId|null}, commits: {}, staged: {} }
       flags: {},
@@ -434,8 +434,11 @@
     const [verb, ...rest] = argv;
     const err = msg => ({ output: msg, error: true });
     const D = s.docker;
+    // images built with docker build exist only in this session
     const findC = ref => D.containers.find(c => c.name === ref || c.id.startsWith(ref));
     const normRef = r => r.includes(':') && r.lastIndexOf(':') > r.lastIndexOf('/') ? r : r + ':latest';
+    // images built with docker build exist only in this session
+    const info = ref => D.custom[splitImage(normRef(ref))[0]] || imageInfo(ref);
 
     if (!verb || verb === 'help' || verb === '--help') return { output: 'Usage: docker pull|images|run|ps|logs|stop|start|rm|rmi|build ...' };
     if (verb === 'version' || verb === '--version') return { output: 'Docker version 28.1.1, build simulated' };
@@ -443,7 +446,7 @@
     if (verb === 'pull') {
       const ref = rest[0];
       if (!ref) return err('"docker pull" requires exactly 1 argument.');
-      if (!imageInfo(ref).ok) return err(`Error response from daemon: pull access denied for ${splitImage(ref)[0]}, repository does not exist or may require 'docker login'`);
+      if (!info(ref).ok) return err(`Error response from daemon: pull access denied for ${splitImage(ref)[0]}, repository does not exist or may require 'docker login'`);
       const r = normRef(ref);
       if (!D.images.includes(r)) D.images.push(r);
       return { output: `${splitImage(r)[1]}: Pulling from ${splitImage(r)[0]}\nDigest: sha256:${hash(r)}${hash(r + 'x')}\nStatus: Downloaded newer image for ${r}` };
@@ -451,7 +454,7 @@
     if (verb === 'images' || (verb === 'image' && rest[0] === 'ls')) {
       const rows = [['REPOSITORY', 'TAG', 'IMAGE ID', 'CREATED', 'SIZE']].concat(D.images.map(r => {
         const [repo, tag] = splitImage(r);
-        return [repo, tag, hash(r).slice(0, 12).padEnd(12, '0'), '2 weeks ago', (IMAGES[repo] || { size: '64MB' }).size];
+        return [repo, tag, hash(r).slice(0, 12).padEnd(12, '0'), '2 weeks ago', (IMAGES[repo] || D.custom[repo] || { size: '64MB' }).size];
       }));
       return { output: table(rows) };
     }
@@ -459,7 +462,7 @@
       const { flags, opts, args } = parseArgs(rest, ['name', 'p', 'publish', 'e', 'env']);
       const ref = args[0];
       if (!ref) return err('"docker run" requires at least 1 argument.');
-      if (!imageInfo(ref).ok) return err(`Unable to find image '${normRef(ref)}' locally\ndocker: Error response from daemon: pull access denied for ${splitImage(ref)[0]}, repository does not exist`);
+      if (!info(ref).ok) return err(`Unable to find image '${normRef(ref)}' locally\ndocker: Error response from daemon: pull access denied for ${splitImage(ref)[0]}, repository does not exist`);
       let out = '';
       const r = normRef(ref);
       if (!D.images.includes(r)) { D.images.push(r); out += `Unable to find image '${r}' locally\n${splitImage(r)[1]}: Pulling from ${splitImage(r)[0]}\nStatus: Downloaded newer image for ${r}\n`; }
@@ -468,7 +471,7 @@
       const port = opts.p || opts.publish;
       if (port && D.containers.some(c => c.running && c.port && c.port.split(':')[0] === port.split(':')[0])) return err(`docker: Error response from daemon: Bind for 0.0.0.0:${port.split(':')[0]} failed: port is already allocated.`);
       const short = ['alpine', 'busybox'].includes(splitImage(r)[0]) && !flags.has('d');
-      const c = { id: hash(name + s.seq++) + hash(name), name, image: r, port, running: !short, detached: flags.has('d'), logs: imageInfo(r).logs || [] };
+      const c = { id: hash(name + s.seq++) + hash(name), name, image: r, port, running: !short, detached: flags.has('d'), logs: info(r).logs || [] };
       D.containers.push(c);
       if (flags.has('d')) return { output: out + c.id };
       return { output: out + (c.logs.join('\n') || '(container exited)') + (c.running ? '\n(this simulator keeps the container running; add -d to run it in the background like you would on a real machine)' : '') };
@@ -525,9 +528,9 @@
       if (!tag) return err('this lab expects a tag: docker build -t NAME:TAG .');
       const steps = df.content.split('\n').filter(l => l.trim() && !l.trim().startsWith('#'));
       const base = (steps[0] || '').replace(/^FROM\s+/i, '').split(/\s/)[0];
-      if (!/^FROM\s/i.test(steps[0] || '') || !imageInfo(base).ok) return err(`ERROR: failed to solve: ${base || 'FROM'}: base image not found (try FROM nginx:alpine)`);
+      if (!/^FROM\s/i.test(steps[0] || '') || !info(base).ok) return err(`ERROR: failed to solve: ${base || 'FROM'}: base image not found (try FROM nginx:alpine)`);
       D.images.push(normRef(tag));
-      IMAGES[splitImage(normRef(tag))[0]] = { size: '45MB', logs: ['Custom image built from your Dockerfile', 'Server started'] };
+      D.custom[splitImage(normRef(tag))[0]] = { ok: true, size: '45MB', logs: ['Custom image built from your Dockerfile', 'Server started'] };
       return { output: steps.map((l, i) => `#${i + 1} [${i + 1}/${steps.length}] ${l}`).join('\n') + `\n#${steps.length + 1} naming to docker.io/library/${normRef(tag)} done` };
     }
     if (verb === 'exec') return err('docker exec is not available in this simulator; use docker logs instead.');
@@ -994,9 +997,56 @@ Tips: ↑/↓ for history, Tab to complete, Ctrl+L to clear.`;
     },
   ];
 
+  /* Free practice: no tasks, just a well-stocked machine to explore. */
+  const SANDBOX = {
+    id: 'sandbox',
+    title: 'Free Terminal',
+    level: 'Any level', minutes: 0, icon: '💻',
+    intro: 'No tasks and no checks: practise any command you like. Your session is saved in this browser until you reset it.',
+    setup: {
+      files: {
+        [HOME + '/README.txt']: 'Welcome to the free practice terminal!\n\nThings to explore:\n  ~/app       a small web app with logs and a deploy script\n  ~/project   a folder ready for git init\n  ~/k8s       Kubernetes manifests you can kubectl apply\n  ~/docker    a Dockerfile you can docker build\n\nThe cluster already runs two deployments (web, api).\nType help to see every supported command.',
+        [HOME + '/app/deploy.sh']: { content: '#!/usr/bin/env bash\nset -euo pipefail\necho "Deploying api..."', mode: 0o644 },
+        [HOME + '/app/config.yaml']: 'port: 8080\npayment_timeout_ms: 5000\ndatabase_url: postgres://db:5432/app',
+        [HOME + '/app/logs/app.log']: APP_LOG,
+        [HOME + '/app/logs/access.log']: [
+          '10.0.0.5 - - [02/Dec/2026:09:00:01] "GET /health HTTP/1.1" 200 2',
+          '10.0.0.9 - - [02/Dec/2026:09:00:03] "GET /orders HTTP/1.1" 200 812',
+          '10.0.0.5 - - [02/Dec/2026:09:00:04] "POST /orders HTTP/1.1" 500 41',
+          '10.0.0.7 - - [02/Dec/2026:09:00:06] "GET /orders HTTP/1.1" 200 790',
+          '10.0.0.9 - - [02/Dec/2026:09:00:09] "GET /health HTTP/1.1" 200 2',
+          '10.0.0.5 - - [02/Dec/2026:09:00:11] "POST /orders HTTP/1.1" 500 39',
+        ].join('\n'),
+        [HOME + '/project/index.html']: '<h1>Hello DevOps</h1>',
+        [HOME + '/project/app.js']: 'console.log("hello");',
+        [HOME + '/k8s/cache.yaml']: 'apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: cache\nspec:\n  replicas: 2\n  template:\n    spec:\n      containers:\n        - name: cache\n          image: redis:7',
+        [HOME + '/docker/Dockerfile']: 'FROM nginx:alpine\nCOPY index.html /usr/share/nginx/html/index.html\nEXPOSE 80',
+        [HOME + '/docker/index.html']: '<h1>Built with docker build</h1>',
+      },
+      dockerImages: ['nginx:alpine', 'redis:latest'],
+      deployments: [
+        { name: 'web', image: 'nginx:1.27', replicas: 2, history: ['nginx:1.26'] },
+        { name: 'api', image: 'ghcr.io/acme/api:1.0', replicas: 2 },
+      ],
+      services: { web: { ports: '80/TCP' }, api: { ports: '8080/TCP' } },
+    },
+    tasks: [],
+    tryThis: [
+      'cat README.txt',
+      'grep 500 app/logs/access.log | wc -l',
+      'kubectl get pods -o wide',
+      'kubectl set image deploy/web web=ngnix:1.27',
+      'kubectl rollout undo deploy/web',
+      'kubectl apply -f k8s/cache.yaml',
+      'cd docker && docker build -t mysite:1.0 .',
+      'docker run -d --name site -p 8080:80 mysite:1.0',
+      'cd ~/project && git init && git add . && git commit -m "first"',
+    ],
+  };
+
   /* ── Public API ────────────────────────────────────────────── */
   function createSession(labId) {
-    const lab = LABS.find(l => l.id === labId);
+    const lab = labId === SANDBOX.id ? SANDBOX : LABS.find(l => l.id === labId);
     if (!lab) throw new Error('Unknown lab: ' + labId);
     const s = createState(lab.setup);
     const done = lab.tasks.map(() => false);
@@ -1027,7 +1077,7 @@ Tips: ↑/↓ for history, Tab to complete, Ctrl+L to clear.`;
         return { output: outputs.join('\n'), error: !!res.error, clear: !!res.clear };
       },
       progress() { return lab.tasks.map((t, i) => ({ title: t.title, hint: t.hint, done: done[i] })); },
-      complete() { return done.every(Boolean); },
+      complete() { return done.length > 0 && done.every(Boolean); },
       completions(partial) {
         const words = partial.split(/\s+/);
         const cur = words[words.length - 1] || '';
@@ -1053,5 +1103,6 @@ Tips: ↑/↓ for history, Tab to complete, Ctrl+L to clear.`;
     };
   }
 
-  return { LABS: LABS.map(({ id, title, level, minutes, icon, intro, tasks }) => ({ id, title, level, minutes, icon, intro, tasks: tasks.map(t => ({ title: t.title, hint: t.hint })) })), createSession };
+  const meta = ({ id, title, level, minutes, icon, intro, tasks }) => ({ id, title, level, minutes, icon, intro, tasks: tasks.map(t => ({ title: t.title, hint: t.hint })) });
+  return { LABS: LABS.map(meta), SANDBOX: { ...meta(SANDBOX), tryThis: SANDBOX.tryThis }, createSession };
 });

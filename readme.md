@@ -30,7 +30,7 @@
 | 🧠 [Quiz](https://rocketdevops.vercel.app/quiz.html) | 111-question bank with explanations and a pass certificate |
 | ✍️ [Blog](https://rocketdevops.vercel.app/blog.html) | 13 in-depth tutorials, each on its own page, plus an RSS feed |
 | 🔍 [Search](https://rocketdevops.vercel.app/search.html) | Search across all content |
-| 🖥 [Terminal Labs](https://rocketdevops.vercel.app/labs.html) | 5 guided labs in a simulated in-browser terminal (Linux, Git, Docker, Kubernetes) |
+| 🖥 [Terminal Labs](https://rocketdevops.vercel.app/labs.html) | 5 guided labs plus a Free Terminal, in a simulated in-browser terminal (Linux, Git, Docker, Kubernetes) |
 | 🧪 [Projects](https://rocketdevops.vercel.app/projects.html) | 8 hands-on portfolio projects, beginner → advanced |
 | 🎤 [Interview Prep](https://rocketdevops.vercel.app/interview.html) | 66 interview questions with model answers |
 | 🚑 [Troubleshooting](https://rocketdevops.vercel.app/troubleshooting.html) | 23 playbooks for common production failures |
