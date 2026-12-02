@@ -98,6 +98,7 @@ const FOOTER = `<footer class="footer" role="contentinfo">
       <div class="footer-col">
         <h4>Practice</h4>
         <ul class="footer-links">
+          <li><a href="labs.html">Terminal Labs</a></li>
           <li><a href="projects.html">Projects</a></li>
           <li><a href="interview.html">Interview Prep</a></li>
           <li><a href="troubleshooting.html">Troubleshooting</a></li>

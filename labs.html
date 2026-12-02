@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Free DevOps terminal labs in your browser: practise Linux, Git, Docker and Kubernetes commands in a simulated terminal with guided tasks, hints and instant feedback. Nothing to install.">
+  <meta name="keywords" content="DevOps labs, online terminal, Linux practice, Git practice, Docker practice, kubectl practice, Kubernetes troubleshooting lab, CrashLoopBackOff lab">
+  <meta name="author" content="DevOps Hub">
+  <meta name="robots" content="index, follow">
+  <title>Terminal Labs: Practise DevOps in Your Browser · DevOps Hub</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    /* ── Terminal Labs page ──────────────────────────────── */
+    .lab-picker {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 0.85rem;
+      margin-bottom: 2rem;
+    }
+    .lab-pick {
+      text-align: left;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1rem 1.1rem;
+      cursor: pointer;
+      color: var(--text-primary);
+      font: inherit;
+      transition: border-color var(--transition), transform var(--transition);
+      position: relative;
+    }
+    .lab-pick:hover { border-color: var(--accent-green); transform: translateY(-2px); }
+    .lab-pick.active { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary) inset; }
+    .lab-pick-icon { font-size: 1.4rem; display: block; margin-bottom: 0.4rem; }
+    .lab-pick-title { font-family: var(--font-mono); font-weight: 700; font-size: 0.86rem; line-height: 1.4; display: block; }
+    .lab-pick-meta { font-family: var(--font-mono); font-size: 0.66rem; color: var(--text-muted); margin-top: 0.4rem; display: block; }
+    .lab-pick-done {
+      position: absolute; top: 0.7rem; right: 0.8rem;
+      font-family: var(--font-mono); font-size: 0.62rem;
+      color: var(--accent-green); border: 1px solid var(--accent-green);
+      border-radius: 3px; padding: 0.05rem 0.35rem;
+    }
+
+    .lab-workspace {
+      display: grid;
+      grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+      gap: 1.25rem;
+      align-items: start;
+    }
+
+    .lab-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1.25rem;
+      position: sticky;
+      top: 80px;
+    }
+    .lab-panel h2 { font-size: 1.1rem; line-height: 1.35; margin-bottom: 0.5rem; }
+    .lab-badges { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.75rem; }
+    .lab-badge { font-family: var(--font-mono); font-size: 0.64rem; padding: 0.1rem 0.45rem; border: 1px solid var(--border); border-radius: 3px; color: var(--text-muted); }
+    .lab-intro { font-size: 0.88rem; line-height: 1.65; margin-bottom: 1rem; }
+    .lab-progress { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 1rem; font-family: var(--font-mono); font-size: 0.72rem; color: var(--text-secondary); }
+    .lab-progress-bar { flex: 1; height: 6px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+    .lab-progress-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--primary), var(--primary-light)); transition: width var(--transition-slow); }
+
+    .lab-tasks { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; counter-reset: task; }
+    .lab-task {
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 0.6rem 0.7rem 0.6rem 2.2rem;
+      position: relative;
+      font-size: 0.86rem;
+      line-height: 1.5;
+      color: var(--text-secondary);
+      transition: border-color var(--transition), background var(--transition);
+    }
+    .lab-task::before {
+      counter-increment: task;
+      content: counter(task);
+      position: absolute; left: 0.6rem; top: 0.6rem;
+      width: 1.1rem; height: 1.1rem;
+      border: 1px solid var(--border-strong);
+      border-radius: 50%;
+      font-family: var(--font-mono); font-size: 0.62rem;
+      display: flex; align-items: center; justify-content: center;
+      color: var(--text-muted);
+    }
+    .lab-task.done { border-color: var(--accent-green); color: var(--text-primary); }
+    .lab-task.done::before { content: '✓'; background: var(--accent-green); border-color: var(--accent-green); color: #fff; }
+    .lab-task.current { border-color: var(--border-strong); color: var(--text-primary); }
+    .lab-task.just-done { animation: task-pop 0.6s ease; }
+    @keyframes task-pop { 0% { transform: scale(1); } 40% { transform: scale(1.03); } 100% { transform: scale(1); } }
+    .hint-btn {
+      display: inline-block; margin-top: 0.35rem;
+      background: none; border: none; padding: 0;
+      font-family: var(--font-mono); font-size: 0.68rem;
+      color: var(--accent-cyan); cursor: pointer;
+    }
+    .hint-text {
+      display: block; margin-top: 0.35rem;
+      font-family: var(--font-mono); font-size: 0.74rem;
+      color: var(--text-primary);
+      background: var(--bg-surface); border-radius: 4px;
+      padding: 0.35rem 0.5rem; word-break: break-word;
+    }
+    .lab-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 1rem; }
+    .lab-actions .btn { font-size: 0.72rem; padding: 0.45rem 0.85rem; }
+    .lab-complete {
+      margin-top: 1rem; padding: 0.85rem 1rem;
+      border: 1px solid var(--accent-green); border-radius: var(--radius);
+      background: rgba(45,255,122,0.06);
+      font-size: 0.88rem; line-height: 1.55;
+    }
+    .lab-complete strong { color: var(--accent-green); }
+
+    /* Terminal: dark in both themes, like a real one */
+    .term {
+      --t-bg: #0d1117; --t-bar: #161b22; --t-text: #d1d5db; --t-muted: #8b949e;
+      --t-green: #3fe07a; --t-cyan: #4fd1e8; --t-red: #ff7b72; --t-yellow: #e3b341;
+      background: var(--t-bg);
+      border: 1px solid #30363d;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-lg);
+      display: flex; flex-direction: column;
+      min-width: 0;
+    }
+    .term-bar { display: flex; align-items: center; gap: 0.45rem; padding: 0.55rem 0.9rem; background: var(--t-bar); border-bottom: 1px solid #30363d; }
+    .term-dot { width: 10px; height: 10px; border-radius: 50%; }
+    .term-dot.r { background: #ff5f57; } .term-dot.y { background: #ffbd2e; } .term-dot.g { background: #28c840; }
+    .term-title { flex: 1; text-align: center; font-family: var(--font-mono); font-size: 0.7rem; color: var(--t-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .term-body {
+      height: min(560px, 70vh);
+      overflow-y: auto;
+      padding: 0.9rem 1rem 1.1rem;
+      font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', 'Courier New', monospace;
+      font-size: 0.82rem;
+      line-height: 1.55;
+      color: var(--t-text);
+      cursor: text;
+    }
+    .term-line { white-space: pre-wrap; word-break: break-word; }
+    .term-line.term-cmdout { white-space: pre; word-break: normal; overflow-x: auto; }
+    .term-prompt { color: var(--t-green); }
+    .term-cmd { color: var(--t-text); }
+    .term-err { color: var(--t-red); }
+    .term-info { color: var(--t-cyan); }
+    .term-ok { color: var(--t-green); }
+    .term-muted { color: var(--t-muted); }
+    .term-input-row { display: flex; gap: 0.5ch; align-items: baseline; }
+    .term-input {
+      flex: 1; min-width: 0;
+      background: transparent; border: none; outline: none;
+      color: var(--t-text);
+      font: inherit;
+      caret-color: var(--t-green);
+      padding: 0;
+    }
+    .term-note { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.6rem; font-family: var(--font-mono); }
+
+    @media (max-width: 900px) {
+      .lab-picker { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 0.4rem; }
+      .lab-pick { flex: 0 0 72%; max-width: 260px; scroll-snap-align: start; }
+      .lab-workspace { grid-template-columns: minmax(0, 1fr); }
+      .lab-panel { position: static; }
+      .term-body { height: 60vh; font-size: 0.78rem; }
+    }
+  </style>
+  <link rel="canonical" href="https://rocketdevops.vercel.app/labs.html">
+  <meta property="og:title" content="Terminal Labs: Practise DevOps in Your Browser · DevOps Hub">
+  <meta property="og:description" content="Practise Linux, Git, Docker and Kubernetes commands in a simulated terminal with guided tasks and instant feedback. Nothing to install.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://rocketdevops.vercel.app/labs.html">
+  <meta property="og:site_name" content="DevOps Hub">
+  <meta property="og:image" content="https://rocketdevops.vercel.app/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<!-- ═══ NAVBAR ═══ -->
+<nav id="dh-nav" aria-label="Main navigation">
+  <div id="dh-progress"></div>
+  <div id="dh-inner">
+    <a href="index.html" id="dh-logo">
+      <span id="dh-prompt">&gt;</span> DevOpsHub
+    </a>
+    <ul id="dh-links"></ul>
+    <div id="dh-controls">
+      <button id="dh-theme-btn" aria-label="Toggle theme">🌙</button>
+      <button id="dh-burger" aria-label="Open menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </div>
+</nav>
+
+<div id="dh-drawer">
+  <ul></ul>
+</div>
+<!-- ═══ END NAVBAR ═══ -->
+
+<header class="page-header">
+  <div class="container">
+    <span class="tag">// hands-on, in your browser</span>
+    <h1>Terminal <span class="text-green">Labs</span></h1>
+    <p>Practise real Linux, Git, Docker and Kubernetes commands in a simulated terminal. Each lab gives you a goal, checks your work as you type, and offers hints when you're stuck. Nothing to install.</p>
+  </div>
+</header>
+
+<section class="section" style="padding-top:2rem;">
+  <div class="container">
+
+    <div class="lab-picker" id="lab-picker" role="tablist" aria-label="Choose a lab"></div>
+
+    <div class="lab-workspace">
+      <aside class="lab-panel" aria-label="Lab tasks">
+        <h2 id="lab-title"></h2>
+        <div class="lab-badges" id="lab-badges"></div>
+        <p class="lab-intro" id="lab-intro"></p>
+        <div class="lab-progress">
+          <span id="lab-count">0 / 0</span>
+          <div class="lab-progress-bar"><div class="lab-progress-fill" id="lab-fill"></div></div>
+        </div>
+        <ol class="lab-tasks" id="lab-tasks"></ol>
+        <div id="lab-complete"></div>
+        <div class="lab-actions">
+          <button type="button" class="btn btn-ghost" id="lab-reset">↺ Reset lab</button>
+        </div>
+      </aside>
+
+      <div>
+        <div class="term" id="term">
+          <div class="term-bar">
+            <span class="term-dot r"></span><span class="term-dot y"></span><span class="term-dot g"></span>
+            <span class="term-title" id="term-title">student@devopshub</span>
+          </div>
+          <div class="term-body" id="term-body" aria-live="polite">
+            <div id="term-out"></div>
+            <div class="term-input-row">
+              <span class="term-prompt" id="term-prompt"></span>
+              <input class="term-input" id="term-input" type="text" aria-label="Terminal input"
+                     autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+            </div>
+          </div>
+        </div>
+        <p class="term-note">This is a simulator: commands run against a pretend machine in your browser, so you can't break anything. Type <code>help</code> to see what's supported.</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:2.5rem;">
+      <h3 style="font-size:1rem;margin-bottom:0.5rem;">Ready for the real thing?</h3>
+      <p style="font-size:0.92rem;margin:0;">These labs teach the commands. To build real systems, move on to the <a href="projects.html">hands-on projects</a> on your own machine, and use the <a href="troubleshooting.html">troubleshooting playbooks</a> when things break.</p>
+    </div>
+
+  </div>
+</section>
+
+<footer class="footer" role="contentinfo">
+  <div class="container">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <div class="nav-logo">DevOpsHub</div>
+        <p>Practise DevOps commands in your browser, then build real projects.</p>
+      </div>
+      <div class="footer-col">
+        <h4>Learn</h4>
+        <ul class="footer-links">
+          <li><a href="roadmap.html">Roadmap</a></li>
+          <li><a href="concepts.html">Concepts</a></li>
+          <li><a href="tools.html">Tools</a></li>
+          <li><a href="blog.html">Blog</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>Practice</h4>
+        <ul class="footer-links">
+          <li><a href="labs.html">Terminal Labs</a></li>
+          <li><a href="projects.html">Projects</a></li>
+          <li><a href="interview.html">Interview Prep</a></li>
+          <li><a href="troubleshooting.html">Troubleshooting</a></li>
+          <li><a href="quiz.html">Quiz</a></li>
+          <li><a href="cheatsheets.html">Cheatsheets</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <h4>More</h4>
+        <ul class="footer-links">
+          <li><a href="glossary.html">Glossary</a></li>
+          <li><a href="resources.html">Resources</a></li>
+          <li><a href="search.html">Search</a></li>
+          <li><a href="contact.html">Contact</a></li>
+          <li><a href="privacy-policy.html">Privacy Policy</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <p>© 2026 DevOpsHub. Powered by HTML5, CSS3 &amp; Vanilla JS.</p>
+      <div class="footer-status"><span class="status-dot"></span>All systems operational</div>
+    </div>
+  </div>
+</footer>
+
+<script src="main.js" defer></script>
+<script src="labs-engine.js"></script>
+<script>
+'use strict';
+
+const DONE_KEY = 'dh-labs-done';
+const $ = id => document.getElementById(id);
+const out = $('term-out'), input = $('term-input'), body = $('term-body');
+let session = null, cmdHistory = [], histPos = 0;
+
+const esc = t => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+
+function loadDone() { try { return JSON.parse(localStorage.getItem(DONE_KEY)) || []; } catch { return []; } }
+function markDone(id) {
+  const list = loadDone();
+  if (!list.includes(id)) { list.push(id); try { localStorage.setItem(DONE_KEY, JSON.stringify(list)); } catch { /* storage unavailable */ } }
+}
+
+function print(text, cls) {
+  const div = document.createElement('div');
+  div.className = 'term-line' + (cls ? ' ' + cls : '');
+  div.innerHTML = text;
+  out.appendChild(div);
+}
+function scrollDown() { body.scrollTop = body.scrollHeight; }
+
+function renderPicker(activeId) {
+  const done = loadDone();
+  $('lab-picker').innerHTML = LabEngine.LABS.map((l, i) => `
+    <button type="button" class="lab-pick${l.id === activeId ? ' active' : ''}" role="tab" aria-selected="${l.id === activeId}" data-lab="${l.id}">
+      ${done.includes(l.id) ? '<span class="lab-pick-done">✓ done</span>' : ''}
+      <span class="lab-pick-icon">${l.icon}</span>
+      <span class="lab-pick-title">Lab ${i + 1}: ${esc(l.title)}</span>
+      <span class="lab-pick-meta">${l.level} · ~${l.minutes} min · ${l.tasks.length} tasks</span>
+    </button>`).join('');
+  const picker = $('lab-picker'), active = picker.querySelector('.lab-pick.active');
+  // keep the active card visible in the swipeable row on small screens
+  if (active) picker.scrollLeft = active.offsetLeft - picker.offsetLeft - 8;
+  $('lab-picker').querySelectorAll('.lab-pick').forEach(b => b.addEventListener('click', () => {
+    startLab(b.dataset.lab);
+    history.replaceState(null, '', '#' + b.dataset.lab);
+    $('term').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }));
+}
+
+function renderTasks(justDone = []) {
+  const prog = session.progress();
+  const n = prog.filter(t => t.done).length;
+  const firstOpen = prog.findIndex(t => !t.done);
+  $('lab-count').textContent = `${n} / ${prog.length} tasks`;
+  $('lab-fill').style.width = `${(n / prog.length) * 100}%`;
+  $('lab-tasks').innerHTML = prog.map((t, i) => `
+    <li class="lab-task${t.done ? ' done' : ''}${i === firstOpen ? ' current' : ''}${justDone.includes(i) ? ' just-done' : ''}">
+      ${esc(t.title)}
+      ${t.done ? '' : `<br><button type="button" class="hint-btn" data-hint="${i}">💡 Show hint</button>`}
+    </li>`).join('');
+  $('lab-tasks').querySelectorAll('.hint-btn').forEach(b => b.addEventListener('click', () => {
+    const hint = prog[Number(b.dataset.hint)].hint;
+    const span = document.createElement('span');
+    span.className = 'hint-text';
+    span.textContent = hint;
+    b.replaceWith(span);
+    input.focus();
+  }));
+}
+
+function startLab(id) {
+  session = LabEngine.createSession(id);
+  const lab = session.lab;
+  cmdHistory = []; histPos = 0;
+  $('lab-title').textContent = lab.title;
+  $('lab-badges').innerHTML = `<span class="lab-badge">${lab.level}</span><span class="lab-badge">~${lab.minutes} min</span>`;
+  $('lab-intro').textContent = lab.intro;
+  $('lab-complete').innerHTML = '';
+  $('term-title').textContent = `student@devopshub — ${lab.title}`;
+  out.innerHTML = '';
+  print(`Welcome to <span class="term-ok">${esc(lab.title)}</span>`);
+  print('Work through the tasks on the left. Type <span class="term-info">help</span> for commands, use Tab to complete names and ↑/↓ for history.', 'term-muted');
+  print('');
+  updatePrompt();
+  renderTasks();
+  renderPicker(id);
+  input.value = '';
+  input.focus({ preventScroll: true });
+}
+
+function updatePrompt() { $('term-prompt').textContent = session.prompt(); }
+
+function runLine(line) {
+  const before = session.progress().map(t => t.done);
+  print(`<span class="term-prompt">${esc(session.prompt())}</span> <span class="term-cmd">${esc(line)}</span>`);
+  if (line.trim()) cmdHistory.push(line);
+  histPos = cmdHistory.length;
+  const res = session.run(line);
+  if (res.clear) out.innerHTML = '';
+  if (res.output) print(esc(res.output), (res.error ? 'term-err ' : '') + 'term-cmdout');
+  updatePrompt();
+
+  const after = session.progress();
+  const newly = after.map((t, i) => (t.done && !before[i]) ? i : -1).filter(i => i >= 0);
+  for (const i of newly) print(`✓ Task ${i + 1} complete: ${esc(after[i].title)}`, 'term-ok');
+  if (newly.length) renderTasks(newly);
+  if (newly.length && session.complete()) {
+    markDone(session.lab.id);
+    renderPicker(session.lab.id);
+    print('');
+    print('🎉 Lab complete! Pick the next lab above, or reset this one to practise again.', 'term-ok');
+    const labs = LabEngine.LABS;
+    const done = loadDone();
+    const here = labs.findIndex(l => l.id === session.lab.id);
+    // next unfinished lab, looking forward first and then wrapping around
+    const next = labs.slice(here + 1).concat(labs.slice(0, here)).find(l => !done.includes(l.id));
+    $('lab-complete').innerHTML = `<div class="lab-complete"><strong>Lab complete!</strong> ${next
+      ? `Next up: <a href="#${next.id}" data-next="${next.id}">${esc(next.title)} →</a>`
+      : 'You finished every lab. Time to build a real one: <a href="projects.html">hands-on projects →</a>'}</div>`;
+    const link = $('lab-complete').querySelector('[data-next]');
+    if (link) link.addEventListener('click', e => { e.preventDefault(); startLab(link.dataset.next); history.replaceState(null, '', '#' + link.dataset.next); });
+  }
+  scrollDown();
+}
+
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const line = input.value; input.value = '';
+    runLine(line);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (histPos > 0) { histPos--; input.value = cmdHistory[histPos]; }
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (histPos < cmdHistory.length - 1) { histPos++; input.value = cmdHistory[histPos]; }
+    else { histPos = cmdHistory.length; input.value = ''; }
+  } else if (e.key === 'Tab') {
+    e.preventDefault();
+    const val = input.value;
+    const matches = session.completions(val);
+    if (matches.length === 1) {
+      const words = val.split(/\s+/); words[words.length - 1] = matches[0];
+      input.value = words.join(' ') + (matches[0].endsWith('/') ? '' : ' ');
+    } else if (matches.length > 1) {
+      const words = val.split(/\s+/); const cur = words[words.length - 1];
+      let common = matches[0];
+      for (const m of matches) while (!m.startsWith(common)) common = common.slice(0, -1);
+      if (common.length > cur.length) { words[words.length - 1] = common; input.value = words.join(' '); }
+      else { print(`<span class="term-prompt">${esc(session.prompt())}</span> ${esc(val)}`); print(esc(matches.join('   ')), 'term-muted'); scrollDown(); }
+    }
+  } else if (e.key === 'l' && e.ctrlKey) {
+    e.preventDefault(); out.innerHTML = '';
+  } else if (e.key === 'c' && e.ctrlKey && !window.getSelection().toString()) {
+    e.preventDefault();
+    print(`<span class="term-prompt">${esc(session.prompt())}</span> ${esc(input.value)}^C`);
+    input.value = ''; scrollDown();
+  }
+});
+
+body.addEventListener('mouseup', () => { if (!window.getSelection().toString()) input.focus({ preventScroll: true }); });
+$('lab-reset').addEventListener('click', () => startLab(session.lab.id));
+
+const fromHash = location.hash.slice(1);
+startLab(LabEngine.LABS.some(l => l.id === fromHash) ? fromHash : LabEngine.LABS[0].id);
+window.addEventListener('hashchange', () => {
+  const id = location.hash.slice(1);
+  if (LabEngine.LABS.some(l => l.id === id) && id !== session.lab.id) startLab(id);
+});
+</script>
+</body>
+</html>

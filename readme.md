@@ -30,6 +30,7 @@
 | 🧠 [Quiz](https://rocketdevops.vercel.app/quiz.html) | 111-question bank with explanations and a pass certificate |
 | ✍️ [Blog](https://rocketdevops.vercel.app/blog.html) | 13 in-depth tutorials, each on its own page, plus an RSS feed |
 | 🔍 [Search](https://rocketdevops.vercel.app/search.html) | Search across all content |
+| 🖥 [Terminal Labs](https://rocketdevops.vercel.app/labs.html) | 5 guided labs in a simulated in-browser terminal (Linux, Git, Docker, Kubernetes) |
 | 🧪 [Projects](https://rocketdevops.vercel.app/projects.html) | 8 hands-on portfolio projects, beginner → advanced |
 | 🎤 [Interview Prep](https://rocketdevops.vercel.app/interview.html) | 66 interview questions with model answers |
 | 🚑 [Troubleshooting](https://rocketdevops.vercel.app/troubleshooting.html) | 23 playbooks for common production failures |
@@ -85,6 +86,11 @@ Blog pages (`blog-*.html`), the blog index cards, `feed.xml`, the blog entries i
 1. Write the article body in `_blog/posts/<slug>.html` (start with `<h2>` sections, no `<h1>`).
 2. Add its title, description, date, tags etc. to `_blog/posts.json`.
 3. Run `node _blog/build.mjs` (Node 18+, no dependencies) and commit the result.
+
+### 🖥 Terminal labs
+
+The simulator and lab definitions live in `labs-engine.js` (no DOM code). After changing a lab, run
+`node --test tests/labs-engine.test.js`: it plays each lab's solution and checks every task.
 
 Don't edit the generated `blog-*.html` files or the `BUILD:` regions by hand — they are overwritten.
 `_blog/` is excluded from deployment via `.vercelignore`.

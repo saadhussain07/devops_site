@@ -1,0 +1,6 @@
+# Patch and diff files shared for local apply; never commit or deploy them
+*.patch
+*.diff
+
+# Local preview/test helpers
+__*.html
